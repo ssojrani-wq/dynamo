@@ -38,6 +38,7 @@ from gpu_memory_service.integrations.common import patch_empty_cache
 from gpu_memory_service.integrations.common.utils import (
     get_gms_lock_mode,
     get_gms_ro_connect_timeout_ms,
+    torch_device,
 )
 from gpu_memory_service.integrations.vllm.model_loader import (
     get_mx_load_context,
@@ -168,10 +169,10 @@ class GMSWorker(Worker):
         from vllm.config import CUDAGraphMode
         from vllm.platforms import current_platform
 
-        torch.cuda.reset_peak_memory_stats()
+        torch_device().reset_peak_memory_stats()
         self.model_runner.profile_run()
-        torch.cuda.synchronize()
-        torch_peak = torch.cuda.max_memory_allocated()
+        torch_device().synchronize()
+        torch_peak = torch_device().max_memory_allocated()
 
         cudagraph_memory_estimate = 0
         if (
@@ -306,7 +307,7 @@ class GMSWorker(Worker):
         reservations. Wake reconnects and rebuilds via the standard
         prepare_scratch_for_reallocation → reallocate → remap pipeline.
         """
-        free_bytes_before = torch.cuda.mem_get_info()[0]
+        free_bytes_before = torch_device().mem_get_info()[0]
 
         # Pause MX serving before GMS unmap
         mx_ctx = get_mx_load_context()
@@ -321,9 +322,9 @@ class GMSWorker(Worker):
             manager.abort()
 
         gc.collect()
-        torch.cuda.empty_cache()
+        torch_device().empty_cache()
 
-        free_bytes_after, total = torch.cuda.mem_get_info()
+        free_bytes_after, total = torch_device().mem_get_info()
         freed_bytes = free_bytes_after - free_bytes_before
         used_bytes = total - free_bytes_after
         logger.info(
